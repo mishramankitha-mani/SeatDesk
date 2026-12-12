@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SeatDesk — Intercity Bus Booking</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <span class="brand-mark">SD</span>
+      <div>
+        <h1>SeatDesk</h1>
+        <p class="subtitle">Secured Intercity Bus Corridor Desk</p>
+      </div>
+    </div>
+
+    <form id="login-form" class="login-form">
+      <label class="sr-only" for="email">Email</label>
+      <input id="email" name="email" type="text" placeholder="Email (e.g. diya@mail.test)" autocomplete="username">
+      <label class="sr-only" for="password">Password</label>
+      <input id="password" name="password" type="password" placeholder="Password" autocomplete="current-password">
+      <button type="submit" class="btn-secondary">Sign In</button>
+    </form>
+  </header>
+
+  <main class="container">
+    <section class="search-panel">
+      <h2>Find Intercity Trips</h2>
+      <form id="search-form" class="search-form">
+        <div class="field">
+          <label for="origin">Origin</label>
+          <input id="origin" name="origin" type="text" placeholder="e.g. Pune">
+        </div>
+        <div class="field">
+          <label for="destination">Destination</label>
+          <input id="destination" name="destination" type="text" placeholder="e.g. Goa">
+        </div>
+        <div class="field">
+          <label for="max-fare">Max Fare (INR)</label>
+          <input id="max-fare" name="max_fare" type="text" placeholder="e.g. 800">
+        </div>
+        <div class="field field-action">
+          <button type="submit" class="btn-primary">Search Trips</button>
+        </div>
+      </form>
+    </section>
+
+    <p id="message" class="status-message" role="status" aria-live="polite"></p>
+
+    <section id="trip-list" class="trip-grid" aria-label="Available trips"></section>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
