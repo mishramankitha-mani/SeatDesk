@@ -6,12 +6,18 @@ import time
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
+from algo import merge_sorted
 from db import get_db
+from llm_client import extract_trip_query, search_advisories
 from models import Booking, Ledger, Route, Trip, User
 from schemas import (
+    AISearchRequest,
+    AISearchResponse,
+    AdvisoryResult,
     BookingCreate,
     BookingOut,
     BookingPage,
@@ -22,6 +28,7 @@ from schemas import (
     OperatorSummary,
     RegisterRequest,
     ReleaseStaleHoldsResponse,
+    TimetableItem,
     TokenResponse,
     TripOut,
     TripPage,
@@ -524,3 +531,72 @@ def release_stale_holds(
     except Exception:
         db.rollback()
         raise
+
+
+@app.get("/routes/{route_id}/timetable", response_model=list[TimetableItem])
+def route_timetable(
+    route_id: int,
+    operator_a: str = Query(...),
+    operator_b: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    """Merge upcoming trips for two operators on a route using merge_sorted."""
+    route = db.query(Route).filter(Route.id == route_id).first()
+    if route is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not found")
+
+    def _operator_trips(op_name: str) -> list[dict]:
+        rows = (
+            db.query(Trip)
+            .filter(
+                Trip.route_id == route_id,
+                Trip.departure_at >= DESK_NOW,
+                Trip.operator == op_name,
+            )
+            .order_by(Trip.departure_at.asc(), Trip.id.asc())
+            .all()
+        )
+        return [
+            {
+                "trip_id": t.id,
+                "operator": t.operator,
+                "departure_at": t.departure_at,
+            }
+            for t in rows
+        ]
+
+    list_a = _operator_trips(operator_a)
+    list_b = _operator_trips(operator_b)
+    return merge_sorted(list_a, list_b, key=lambda item: item["departure_at"])
+
+
+@app.post("/ai/search", response_model=AISearchResponse)
+def ai_search(payload: AISearchRequest, db: Session = Depends(get_db)):
+    """Parse a natural-language trip query, validate it, and return top 5 matches."""
+    try:
+        parsed = extract_trip_query(payload.query)
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Unable to understand trip query: {exc}",
+        ) from exc
+
+    trips, total = filter_trips(
+        db,
+        origin=parsed.origin,
+        destination=parsed.destination,
+        bus_type=parsed.bus_type,
+        max_fare=parsed.max_fare_inr,
+        page=1,
+        limit=5,
+    )
+    return AISearchResponse(parsed=parsed, total=total, trips=trips)
+
+
+@app.get("/advisories/search", response_model=list[AdvisoryResult])
+def advisories_search(
+    q: str = Query(..., min_length=3),
+    top_k: int = Query(default=3, ge=1, le=8),
+):
+    """Rank passenger advisories by cosine similarity against hashed embeddings."""
+    return search_advisories(q, top_k=top_k)
